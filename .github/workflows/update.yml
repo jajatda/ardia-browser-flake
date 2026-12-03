@@ -1,0 +1,139 @@
+name: Update Ardia Browser
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@main
+
+      - name: Check latest upstream release
+        id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          CURRENT_VERSION=$(python3 -c '
+          import re
+          with open("package.nix", "r", encoding="utf-8") as f:
+              content = f.read()
+          m = re.search(r"version\s*=\s*\"([^\"]+)\";", content)
+          if not m:
+              raise SystemExit("Could not find version in package.nix")
+          print(m.group(1))
+          ')
+
+          RELEASE_INFO=$(curl -fsSL \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            "https://api.github.com/repos/ardia-browser/ardia/releases?per_page=100" \
+            | python3 -c '
+          import json, re, sys
+
+          releases = json.load(sys.stdin)
+          pattern = re.compile(r"^Ardia-.*-linux-(x64|x86_64)\.tar\.(xz|gz)$", re.IGNORECASE)
+
+          for rel in releases:
+              if rel.get("draft"):
+                  continue
+              tag = rel.get("tag_name", "")
+              if not re.match(r"^v[0-9]", tag):
+                  continue
+              for asset in rel.get("assets", []):
+                  name = asset.get("name", "")
+                  if pattern.match(name) and "symbols" not in name.lower() and "source" not in name.lower():
+                      version = tag.lstrip("v")
+                      print(version)
+                      print(asset["browser_download_url"])
+                      sys.exit(0)
+
+          raise SystemExit("No matching Linux x64/x86_64 release asset found")
+          ')
+
+          LATEST_VERSION=$(printf '%s\n' "$RELEASE_INFO" | sed -n '1p')
+          ASSET_URL=$(printf '%s\n' "$RELEASE_INFO" | sed -n '2p')
+
+          echo "Current version: ${CURRENT_VERSION}"
+          echo "Latest version:  ${LATEST_VERSION}"
+          echo "Asset URL:       ${ASSET_URL}"
+
+          if [ "$CURRENT_VERSION" = "$LATEST_VERSION" ]; then
+            echo "Already up to date."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "version=${LATEST_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "url=${ASSET_URL}" >> "$GITHUB_OUTPUT"
+
+      - name: Prefetch tarball and update package.nix
+        if: steps.release.outputs.changed == 'true'
+        env:
+          NEW_VERSION: ${{ steps.release.outputs.version }}
+          NEW_URL: ${{ steps.release.outputs.url }}
+        run: |
+          set -euo pipefail
+
+          PREFETCH_HASH=$(nix-prefetch-url "$NEW_URL")
+          SRI_HASH=$(nix hash convert --hash-algo sha256 --to sri "$PREFETCH_HASH")
+
+          echo "New SRI hash: ${SRI_HASH}"
+
+          NEW_SRI_HASH="$SRI_HASH" python3 -c '
+          import os, re
+
+          with open("package.nix", "r", encoding="utf-8") as f:
+              content = f.read()
+
+          content, n_ver = re.subn(
+              r"(version\s*=\s*\")[^\"]+(\";)",
+              rf"\g<1>{os.environ[\"NEW_VERSION\"]}\g<2>",
+              content,
+              count=1,
+          )
+          content, n_url = re.subn(
+              r"(url\s*=\s*\")[^\"]+(\";)",
+              rf"\g<1>{os.environ[\"NEW_URL\"]}\g<2>",
+              content,
+              count=1,
+          )
+          content, n_hash = re.subn(
+              r"(hash\s*=\s*\")[^\"]+(\";)",
+              rf"\g<1>{os.environ[\"NEW_SRI_HASH\"]}\g<2>",
+              content,
+              count=1,
+          )
+
+          if n_ver != 1 or n_url != 1 or n_hash != 1:
+              raise SystemExit(f"Failed to update package.nix fields: ver={n_ver}, url={n_url}, hash={n_hash}")
+
+          with open("package.nix", "w", encoding="utf-8") as f:
+              f.write(content)
+          '
+
+      - name: Verify build
+        if: steps.release.outputs.changed == 'true'
+        run: nix build .#default --print-build-logs
+
+      - name: Commit and push update
+        if: steps.release.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.nix
+          git commit -m "chore: update ardia-browser to ${{ steps.release.outputs.version }}"
+          git push
