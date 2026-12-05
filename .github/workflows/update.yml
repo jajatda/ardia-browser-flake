@@ -92,37 +92,32 @@ jobs:
 
           echo "New SRI hash: ${SRI_HASH}"
 
-          NEW_SRI_HASH="$SRI_HASH" python3 -c '
+          NEW_SRI_HASH="$SRI_HASH" python3 - <<'EOF'
           import os, re
 
           with open("package.nix", "r", encoding="utf-8") as f:
               content = f.read()
 
-          content, n_ver = re.subn(
-              r"(version\s*=\s*\")[^\"]+(\";)",
-              rf"\g<1>{os.environ[\"NEW_VERSION\"]}\g<2>",
-              content,
-              count=1,
-          )
-          content, n_url = re.subn(
-              r"(url\s*=\s*\")[^\"]+(\";)",
-              rf"\g<1>{os.environ[\"NEW_URL\"]}\g<2>",
-              content,
-              count=1,
-          )
-          content, n_hash = re.subn(
-              r"(hash\s*=\s*\")[^\"]+(\";)",
-              rf"\g<1>{os.environ[\"NEW_SRI_HASH\"]}\g<2>",
-              content,
-              count=1,
-          )
+          updates = {
+              "version": os.environ["NEW_VERSION"],
+              "url": os.environ["NEW_URL"],
+              "hash": os.environ["NEW_SRI_HASH"],
+          }
 
-          if n_ver != 1 or n_url != 1 or n_hash != 1:
-              raise SystemExit(f"Failed to update package.nix fields: ver={n_ver}, url={n_url}, hash={n_hash}")
+          for field, value in updates.items():
+              content, count = re.subn(
+                  rf'(^\s*{field}\s*=\s*")[^"]+(";)',
+                  lambda m, v=value: f"{m.group(1)}{v}{m.group(2)}",
+                  content,
+                  count=1,
+                  flags=re.MULTILINE,
+              )
+              if count != 1:
+                  raise SystemExit(f"Failed to update {field} in package.nix (matches={count})")
 
           with open("package.nix", "w", encoding="utf-8") as f:
               f.write(content)
-          '
+          EOF
 
       - name: Verify build
         if: steps.release.outputs.changed == 'true'
