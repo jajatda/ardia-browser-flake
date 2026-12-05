@@ -164,8 +164,17 @@ nix build .#default
 ./result/bin/ardia --version
 ```
 
+To manually check for or pull the latest upstream release into `package.nix`:
+
+```bash
+./update.sh           # Check, update package.nix, and verify build
+./update.sh --check   # Check for updates without modifying files
+./update.sh --no-build # Update package.nix without running nix build
+```
+
 ## Repository Structure
 
 - `flake.nix` — Flake inputs and outputs (`packages` and `overlays`).
 - `package.nix` — `stdenv.mkDerivation` packaging definition for Ardia Browser.
+- `update.sh` — Manual update script to fetch the latest upstream release and update `package.nix`.
 - `.github/workflows/update.yml` — GitHub Actions workflow for automated updates from `ardia-browser/ardia` releases.
