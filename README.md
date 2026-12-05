@@ -105,9 +105,11 @@ If you use Home Manager (with `inputs` passed via `extraSpecialArgs`), add it to
 
 ## Additional Configuration
 
-### Enabling Native Wayland Mode
+### Wayland / XWayland Support
 
-The wrapper automatically enables Ozone Wayland flags when both `NIXOS_OZONE_WL` and `WAYLAND_DISPLAY` are set. To enable this system-wide on NixOS, add the following to `configuration.nix`:
+On non-GPUI builds, the wrapper automatically enables Ozone Wayland flags when both `NIXOS_OZONE_WL` and `WAYLAND_DISPLAY` are set. On GPUI builds (`libardia_app.so`, `0.2.50-nightly.5`+), upstream currently runs through XWayland (`--ozone-platform=x11`), so the wrapper avoids injecting conflicting Ozone Wayland flags.
+
+If you want `NIXOS_OZONE_WL` enabled system-wide on NixOS anyway, add the following to `configuration.nix`:
 
 ```nix
 {

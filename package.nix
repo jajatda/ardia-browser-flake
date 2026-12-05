@@ -29,6 +29,7 @@
   libglvnd,
   libkrb5,
   libpulseaudio,
+  libsecret,
   libva,
   libx11,
   libxcb,
@@ -83,6 +84,7 @@ let
     libglvnd
     libkrb5
     libpulseaudio
+    libsecret
     libva
     libx11
     libxcb
@@ -131,6 +133,10 @@ stdenv.mkDerivation {
     gsettings-desktop-schemas
   ] ++ runtimeLibs;
 
+  appendRunpaths = [
+    "${addDriverRunpath.driverLink}/lib"
+  ];
+
   # Qt theme shims are optional (only dlopen'd under KDE Plasma)
   autoPatchelfIgnoreMissingDeps = [
     "libQt5Core.so.5"
@@ -174,13 +180,15 @@ stdenv.mkDerivation {
           xdg-utils
         ]
       }
-      --add-flags "\''${NIXOS_OZONE_WL:+\''${WAYLAND_DISPLAY:+--ozone-platform-hint=auto --enable-features=WaylandWindowDecorations}}"
       ${lib.optionalString (commandLineArgs != "") "--add-flags ${lib.escapeShellArg commandLineArgs}"}
     )
-  '';
-
-  postFixup = ''
-    addDriverRunpath $out/lib/ardia/chrome
+    # GPUI builds (libardia_app.so) force XWayland (--ozone-platform=x11) in ardia-launch;
+    # avoid injecting conflicting Wayland Ozone flags on those builds.
+    if [ ! -f "$out/lib/ardia/libardia_app.so" ]; then
+      gappsWrapperArgs+=(
+        --add-flags "\''${NIXOS_OZONE_WL:+\''${WAYLAND_DISPLAY:+--ozone-platform-hint=auto --enable-features=WaylandWindowDecorations}}"
+      )
+    fi
   '';
 
   installCheckPhase = ''
