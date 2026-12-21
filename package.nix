@@ -60,9 +60,9 @@
 
 let
   pname = "ardia-browser";
-  version = "0.2.52";
-  url = "https://github.com/ardia-browser/ardia/releases/download/v0.2.52/Ardia-0.2.52-linux-x64.tar.xz";
-  hash = "sha256-4M1yNt8sD7l8dYoaj7iMvvC+ZBjNgBy5sTSSNGqbRBQ=";
+  version = "0.2.53-nightly.2";
+  url = "https://github.com/ardia-browser/ardia/releases/download/v0.2.53-nightly.2/Ardia-0.2.53-nightly.2-linux-x64.tar.xz";
+  hash = "sha256-dcKBlg1j30CeqT8PWIeDFBD1rR+nAsctM8fTTtvex6U=";
 
   runtimeLibs = [
     alsa-lib
